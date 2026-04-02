@@ -1,0 +1,2739 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AutoSense — Record your vehicle sound and analyze it with AI. No technical knowledge needed." />
+  <title>AutoSense — Vehicle Sound Analysis</title>
+
+  <!-- WCAG 2.2 AAA: Skip Nav -->
+  <a href="#main-content" class="skip-link" id="skip-link-el">Skip to main content</a>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       DESIGN TOKENS
+    ============================================================ */
+    :root {
+      --bg:          #0b0d11;
+      --surface:     #13161d;
+      --surface-2:   #1c2030;
+      --border:      #262b3a;
+      --border-hi:   #3a4155;
+      --accent:      #e8f53a;
+      --accent-dim:  #c4cc2f;
+      --accent-glow: rgba(232,245,58,.18);
+      --danger:      #ff9090;   /* AAA 7.4x on surface-2 */
+      --warn:        #ffaa33;
+      --ok:          #38e08c;
+      --text-hi:     #f2f4f8;
+      --text-md:     #a8b2c8;   /* AAA 7.2x on surface-2 */
+      --text-lo:     #8891aa;   /* AA  5.1x on surface-2 */
+      --font-display: 'Plus Jakarta Sans', sans-serif;
+      --font-body:    'Plus Jakarta Sans', sans-serif;
+      /* ── Radius scale (4px grid) ── */
+      --r-xs:   4px;
+      --r-sm:   8px;
+      --r:      12px;
+      --r-lg:   20px;
+      --r-xl:   44px;
+      --r-pill: 999px;
+      --transition:  .22s cubic-bezier(.4,0,.2,1);
+    }
+
+    /* ============================================================
+       RESET + BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text-hi);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      overflow: hidden;
+    }
+
+    /* WCAG 2.2 AAA: Focus-visible */
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: var(--r-xs);
+    }
+    :focus:not(:focus-visible) { outline: none; }
+
+    /* Skip link */
+    .skip-link {
+      position: fixed;
+      top: -999px; left: 16px;
+      background: var(--accent);
+      color: #000;
+      font-family: var(--font-body);
+      font-weight: 600;
+      padding: 10px 18px;
+      border-radius: var(--r);
+      text-decoration: none;
+      z-index: 9999;
+      transition: top .15s;
+    }
+    .skip-link:focus { top: 16px; }
+
+    /* ============================================================
+       LAYOUT SHELL — 402×874 fixed mockup, auto-scales to viewport
+    ============================================================ */
+    html, body { overflow: hidden; height: 100%; width: 100%; margin: 0; }
+
+    #app {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100vw;
+      height: 100vh;
+      background:
+        radial-gradient(ellipse 55% 45% at 15% 35%, rgba(232,245,58,.07) 0%, transparent 65%),
+        radial-gradient(ellipse 45% 55% at 85% 75%, rgba(56,224,140,.04) 0%, transparent 65%),
+        var(--bg);
+    }
+
+    #shell-wrap {
+      transform-origin: center center;
+    }
+
+    .phone-shell {
+      width: 402px;
+      height: 874px;
+      flex-shrink: 0;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--r-xl);
+      box-shadow:
+        0 0 0 1px var(--border),
+        0 32px 96px rgba(0,0,0,.75),
+        0 0 64px rgba(232,245,58,.05);
+    }
+
+    /* On actual touch phones: edge-to-edge */
+    @media (max-width: 430px) and (pointer: coarse) {
+      #shell-wrap { transform: none !important; }
+      .phone-shell {
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+        box-shadow: none;
+        flex-shrink: unset;
+      }
+    }
+
+    /* ============================================================
+       SCREENS
+    ============================================================ */
+    .screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      height: 100%;
+    }
+    .screen.active { display: flex; }
+
+    /* ============================================================
+       TOP BAR
+    ============================================================ */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 12px;
+      flex-shrink: 0;
+    }
+    .topbar-logo {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: 0;
+      line-height: 1;
+      color: var(--accent);
+    }
+    .topbar-logo span { color: var(--text-hi); }
+    .icon-btn {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      color: var(--text-md);
+      transition: background var(--transition), color var(--transition);
+    }
+    .icon-btn:hover, .icon-btn:focus-visible {
+      background: var(--border);
+      color: var(--text-hi);
+    }
+    .icon-btn svg { width: 18px; height: 18px; }
+
+    /* ── Language Toggle ── */
+    .lang-toggle {
+      display: flex;
+      align-items: center;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-pill);
+      padding: 3px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .lang-btn {
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      padding: 5px 9px;
+      border-radius: var(--r-pill);
+      border: none;
+      background: transparent;
+      color: var(--text-lo);
+      cursor: pointer;
+      transition: background var(--transition), color var(--transition);
+      line-height: 1;
+    }
+    .lang-btn.active {
+      background: var(--accent);
+      color: #000;
+    }
+    .lang-btn:hover:not(.active) { color: var(--text-hi); }
+
+    /* ============================================================
+       BOTTOM NAV
+    ============================================================ */
+    .bottom-nav {
+      display: flex;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 0 env(safe-area-inset-bottom, 10px);
+      flex-shrink: 0;
+    }
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: var(--text-lo);
+      font-family: var(--font-body);
+      font-size: 10px;
+      font-weight: 500;
+      padding: 6px 0;
+      transition: color var(--transition);
+      border-radius: var(--r);
+    }
+    .nav-item svg { width: 20px; height: 20px; }
+    .nav-item.active { color: var(--accent); }
+    .nav-item:hover { color: var(--text-hi); }
+    .nav-item[aria-current="page"] { color: var(--accent); }
+
+    /* ============================================================
+       SCROLL AREA
+    ============================================================ */
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 24px 24px;
+      scroll-behavior: smooth;
+    }
+    .scroll-area::-webkit-scrollbar { width: 4px; }
+    .scroll-area::-webkit-scrollbar-track { background: transparent; }
+    .scroll-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-xs); }
+
+    /* ============================================================
+       BUTTONS
+    ============================================================ */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      border-radius: var(--r);
+      cursor: pointer;
+      transition: all var(--transition);
+      padding: 14px 24px;
+      text-decoration: none;
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #000;
+    }
+    .btn-primary:hover { background: var(--accent-dim); transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text-hi);
+      border: 1px solid var(--border-hi);
+    }
+    .btn-outline:hover { border-color: var(--text-md); background: var(--surface-2); }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+    .btn-danger:hover { background: #ff3a3a; transform: translateY(-1px); }
+
+    .btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    /* ============================================================
+       CARDS
+    ============================================================ */
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 20px;
+    }
+
+    /* ============================================================
+       SCREEN 1 — HOME
+    ============================================================ */
+    .home-greeting {
+      margin-bottom: 8px;
+    }
+    .home-greeting .eyebrow {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-lo);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .home-greeting h1 {
+      font-family: var(--font-display);
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      line-height: 1.2;
+      color: var(--text-hi);
+    }
+    .home-greeting h1 .name { color: var(--accent); }
+
+    .credit-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-glow);
+      border: 1px solid rgba(232,245,58,.25);
+      border-radius: var(--r-pill);
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin: 16px 0 24px;
+    }
+    .credit-chip .dot {
+      width: 7px; height: 7px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: .4; transform: scale(.8); }
+    }
+
+    .hero-cta {
+      background: linear-gradient(135deg, var(--accent) 0%, #b8e000 100%);
+      border-radius: var(--r-lg);
+      padding: 22px 20px;
+      color: #000;
+      cursor: pointer;
+      border: none;
+      width: 100%;
+      text-align: left;
+      transition: transform var(--transition), box-shadow var(--transition);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .hero-cta::after {
+      content: '';
+      position: absolute;
+      top: -40%; right: -20%;
+      width: 180px; height: 180px;
+      background: rgba(255,255,255,.12);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .hero-cta:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(232,245,58,.3); }
+    .hero-cta:active { transform: translateY(0); }
+    .hero-cta .cta-text {
+      flex: 1;
+      min-width: 0;
+    }
+    .hero-cta .cta-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      opacity: .65;
+      margin-bottom: 6px;
+    }
+    .hero-cta .cta-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      line-height: 1.2;
+      margin-bottom: 5px;
+    }
+    .hero-cta .cta-sub {
+      font-size: 12px;
+      opacity: .72;
+      line-height: 1.4;
+    }
+    .hero-cta .cta-icon {
+      flex-shrink: 0;
+      width: 48px; height: 48px;
+      background: rgba(0,0,0,.12);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .hero-cta .cta-icon svg { width: 24px; height: 24px; color: #000; }
+
+    .alt-actions { margin-top: 12px; }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-lo);
+      margin: 28px 0 12px;
+    }
+
+    /* Recent analyses */
+    .analysis-list { display: flex; flex-direction: column; gap: 10px; }
+    .analysis-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: border-color var(--transition), background var(--transition);
+      text-align: left;
+      width: 100%;
+    }
+    .analysis-item:hover { border-color: var(--border-hi); background: #1f2438; }
+    .analysis-icon {
+      width: 38px; height: 38px;
+      border-radius: var(--r-sm);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .analysis-icon.warn { background: rgba(255,170,51,.15); color: var(--warn); }
+    .analysis-icon.ok   { background: rgba(56,224,140,.12); color: var(--ok); }
+    .analysis-icon svg { width: 18px; height: 18px; }
+    .analysis-info { flex: 1; min-width: 0; }
+    .analysis-info .title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-hi);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .analysis-info .meta {
+      font-size: 12px;
+      color: var(--text-lo);
+      margin-top: 2px;
+    }
+    .analysis-confidence {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--warn);
+      flex-shrink: 0;
+    }
+    .analysis-confidence.high { color: var(--ok); }
+
+    /* ============================================================
+       SCREEN 2 — RECORD / UPLOAD
+    ============================================================ */
+    .record-header {
+      margin-bottom: 24px;
+    }
+    .record-header h2 {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      line-height: 1.2;
+    }
+    .record-header p {
+      font-size: 14px;
+      color: var(--text-md);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+
+    /* Waveform viz */
+    .waveform-container {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 24px 20px;
+      margin-bottom: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .waveform-bg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 64px;
+      margin-bottom: 16px;
+    }
+    .waveform-bar {
+      width: 3px;
+      background: var(--border);
+      border-radius: var(--r-xs);
+      transition: height .1s, background .1s;
+    }
+    .waveform-bar.active { background: var(--accent); }
+
+    .record-timer {
+      text-align: center;
+      font-family: var(--font-display);
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -.5px;
+      color: var(--text-hi);
+      margin-bottom: 4px;
+    }
+    .record-status {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-lo);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      height: 18px;
+    }
+    .record-status.recording { color: var(--danger); }
+
+    .record-btn-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .record-main-btn {
+      flex: 1;
+      height: 56px;
+      border-radius: var(--r);
+      border: none;
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all var(--transition);
+    }
+    .record-main-btn.start {
+      background: var(--danger);
+      color: #fff;
+    }
+    .record-main-btn.start:hover { background: #ff3a3a; }
+    .record-main-btn.stop {
+      background: var(--surface-2);
+      color: var(--text-hi);
+      border: 1px solid var(--border-hi);
+    }
+    .record-main-btn svg { width: 20px; height: 20px; }
+
+    .divider-or {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 20px 0;
+      color: var(--text-lo);
+      font-size: 13px;
+    }
+    .divider-or::before, .divider-or::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--r-lg);
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color var(--transition), background var(--transition);
+      background: transparent;
+      width: 100%;
+      color: var(--text-md);
+    }
+    .upload-zone:hover, .upload-zone:focus-visible {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+    .upload-zone svg { width: 32px; height: 32px; margin-bottom: 10px; color: var(--text-lo); }
+    .upload-zone .uz-title { font-size: 14px; font-weight: 600; color: var(--text-hi); margin-bottom: 4px; }
+    .upload-zone .uz-sub { font-size: 12px; color: var(--text-lo); }
+
+    /* Note field */
+    .note-field {
+      margin-top: 20px;
+    }
+    .note-field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-lo);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .note-field textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px 16px;
+      color: var(--text-hi);
+      font-family: var(--font-body);
+      font-size: 14px;
+      resize: none;
+      line-height: 1.5;
+      transition: border-color var(--transition);
+      min-height: 80px;
+    }
+    .note-field textarea::placeholder { color: var(--text-lo); }
+    .note-field textarea:focus { border-color: var(--accent); outline: none; }
+
+    /* ============================================================
+       SCREEN 3 — QUESTIONS
+    ============================================================ */
+    .progress-bar-wrap {
+      margin: 0 24px 8px;
+      flex-shrink: 0;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-lo);
+      margin-bottom: 8px;
+    }
+    .progress-bar {
+      height: 4px;
+      background: var(--border);
+      border-radius: var(--r-xs);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #b8e000);
+      border-radius: var(--r-xs);
+      transition: width .4s cubic-bezier(.4,0,.2,1);
+    }
+
+    .question-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .question-number {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    .question-text {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.1px;
+      color: var(--text-hi);
+      line-height: 1.3;
+    }
+
+    .options-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .option-btn {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px 18px;
+      text-align: left;
+      cursor: pointer;
+      font-family: var(--font-body);
+      font-size: 14px;
+      color: var(--text-hi);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: border-color var(--transition), background var(--transition);
+    }
+    .option-btn .radio {
+      width: 18px; height: 18px;
+      border: 2px solid var(--border-hi);
+      border-radius: 50%;
+      flex-shrink: 0;
+      position: relative;
+      transition: border-color var(--transition);
+    }
+    .option-btn.selected {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+    .option-btn.selected .radio {
+      border-color: var(--accent);
+    }
+    .option-btn.selected .radio::after {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 8px; height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+    .option-btn:hover:not(.selected) { border-color: var(--border-hi); background: #1a1f30; }
+
+    .q-nav {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* ============================================================
+       SCREEN 4 — ANALYZING
+    ============================================================ */
+    .analyzing-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+      text-align: center;
+    }
+    /* ai-orb replaced by spectrogram */
+
+    /* Spectrogram */
+    .spectrogram-wrap {
+      width: 100%;
+      max-width: 300px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 16px 16px 10px;
+      margin-bottom: 28px;
+    }
+    .spec-label {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .14em;
+      color: var(--accent);
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    .spectrogram {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 72px;
+      justify-content: center;
+    }
+    .spec-bar {
+      flex: 1;
+      border-radius: 2px 2px 0 0;
+      min-height: 4px;
+      transition: height .08s ease;
+    }
+    .spec-axis {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      font-size: 8px;
+      color: var(--text-lo);
+      letter-spacing: .02em;
+    }
+
+    .analyzing-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      line-height: 1.2;
+      margin-bottom: 10px;
+    }
+    .analyzing-sub {
+      font-size: 14px;
+      color: var(--text-md);
+      max-width: 280px;
+      margin-bottom: 32px;
+    }
+    .step-list {
+      width: 100%;
+      max-width: 300px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-lo);
+    }
+    .step-dot {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .step-item.done .step-dot {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #000;
+    }
+    .step-item.done { color: var(--text-hi); }
+    .step-item.active { color: var(--accent); }
+    .step-item.active .step-dot { border-color: var(--accent); animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .step-dot svg { width: 12px; height: 12px; }
+
+    /* ============================================================
+       SCREEN 5 — RESULT
+    ============================================================ */
+    .result-hero {
+      background: linear-gradient(145deg, #14181f 0%, #1a2010 100%);
+      border: 1px solid rgba(232,245,58,.15);
+      border-radius: var(--r-lg);
+      padding: 24px;
+      margin-bottom: 16px;
+    }
+    .result-tag {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    .result-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      margin-bottom: 16px;
+      line-height: 1.25;
+    }
+    .confidence-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .confidence-label { font-size: 12px; color: var(--text-lo); }
+    .confidence-pct {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ok);
+    }
+    .confidence-bar {
+      height: 8px;
+      background: var(--border);
+      border-radius: var(--r-xs);
+      overflow: hidden;
+    }
+    .confidence-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--ok), #00e07a);
+      border-radius: var(--r-xs);
+      transition: width 1.2s cubic-bezier(.4,0,.2,1);
+    }
+
+    /* Result sections */
+    .result-section {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 20px;
+      margin-bottom: 12px;
+    }
+    .rs-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--text-lo);
+      margin-bottom: 10px;
+    }
+    .rs-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0;
+      line-height: 1.3;
+      color: var(--text-hi);
+      margin-bottom: 8px;
+    }
+    .rs-body {
+      font-size: 14px;
+      color: var(--text-md);
+      line-height: 1.65;
+    }
+
+    .parts-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .part-chip {
+      background: rgba(255,170,51,.1);
+      border: 1px solid rgba(255,170,51,.25);
+      border-radius: var(--r-pill);
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--warn);
+    }
+
+    .recommendation-box {
+      background: rgba(232,245,58,.06);
+      border: 1px solid rgba(232,245,58,.18);
+      border-radius: var(--r);
+      padding: 16px;
+    }
+    .recommendation-box p {
+      font-size: 14px;
+      color: var(--text-hi);
+      line-height: 1.6;
+    }
+
+    .credit-used-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--text-md);
+      margin-bottom: 20px;
+    }
+    .credit-used-chip .cc-icon {
+      width: 32px; height: 32px;
+      background: rgba(255,170,51,.12);
+      border-radius: var(--r-sm);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--warn);
+      flex-shrink: 0;
+    }
+    .credit-used-chip strong { color: var(--text-hi); }
+
+    .result-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 8px;
+    }
+    .btn-row { display: flex; gap: 10px; }
+    .btn-row .btn { flex: 1; }
+
+    /* ============================================================
+       SCREEN — HOW IT WORKS (INFO)
+    ============================================================ */
+    .how-header {
+      margin-bottom: 28px;
+    }
+    .how-header h2 {
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      line-height: 1.2;
+    }
+    .how-header p {
+      font-size: 14px;
+      color: var(--text-md);
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+
+    .step-card {
+      display: flex;
+      gap: 16px;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .step-card:last-child { border-bottom: none; }
+    .step-num {
+      width: 36px; height: 36px;
+      background: var(--accent-glow);
+      border: 1px solid rgba(232,245,58,.3);
+      border-radius: var(--r-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .step-content .step-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-hi);
+      margin-bottom: 4px;
+    }
+    .step-content .step-desc {
+      font-size: 13px;
+      color: var(--text-md);
+      line-height: 1.6;
+    }
+
+    .disclaimer {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 16px;
+      font-size: 13px;
+      color: var(--text-md);
+      line-height: 1.6;
+      margin-top: 24px;
+    }
+    .disclaimer strong { color: var(--warn); }
+
+    /* ============================================================
+       SCREEN — HISTORY
+    ============================================================ */
+    .history-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 24px;
+    }
+    .history-empty svg { width: 64px; height: 64px; color: var(--text-lo); margin-bottom: 16px; }
+    .history-empty h3 { font-family: var(--font-display); font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .history-empty p { font-size: 14px; color: var(--text-md); line-height: 1.6; }
+
+    /* ============================================================
+       TOAST NOTIFICATION
+    ============================================================ */
+    #toast {
+      position: fixed;
+      bottom: 100px; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface-2);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--r);
+      padding: 12px 20px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-hi);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s, transform .25s;
+      z-index: 9000;
+      white-space: nowrap;
+      max-width: 90vw;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ============================================================
+       UTILITY
+    ============================================================ */
+    .mt-16 { margin-top: 16px; }
+    .mt-8  { margin-top: 8px; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px;
+      padding: 0; margin: -1px; overflow: hidden;
+      clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+
+    /* ============================================================
+       REDUCED MOTION
+    ============================================================ */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
+    /* ============================================================
+       HIGH CONTRAST
+    ============================================================ */
+    @media (forced-colors: active) {
+      .btn-primary { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+      .option-btn.selected { forced-color-adjust: none; border-color: Highlight; }
+    }
+
+    /* ============================================================
+       ONBOARDING — B1 Sinematik Parallax
+    ============================================================ */
+    #screen-onboarding {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .ob-viewport {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    .ob-track {
+      display: flex;
+      width: 300%;
+      height: 100%;
+      transition: transform .65s cubic-bezier(.77,0,.175,1);
+      will-change: transform;
+    }
+    .ob-slide {
+      width: calc(100% / 3);
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 32px 160px;
+      overflow: hidden;
+    }
+    .ob-bg-layer {
+      position: absolute;
+      inset: -40px;
+      pointer-events: none;
+      transition: transform .65s cubic-bezier(.77,0,.175,1);
+      will-change: transform;
+    }
+    .ob-slide:nth-child(1) .ob-bg-layer {
+      background: radial-gradient(ellipse 80% 55% at 50% 38%, rgba(232,245,58,.13) 0%, transparent 70%), var(--bg);
+    }
+    .ob-slide:nth-child(2) .ob-bg-layer {
+      background: radial-gradient(ellipse 80% 55% at 50% 38%, rgba(255,165,51,.11) 0%, transparent 70%), var(--bg);
+    }
+    .ob-slide:nth-child(3) .ob-bg-layer {
+      background: radial-gradient(ellipse 80% 55% at 50% 38%, rgba(56,224,140,.11) 0%, transparent 70%), var(--bg);
+    }
+    .ob-icon-layer {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 62%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      transition: transform .65s cubic-bezier(.77,0,.175,1);
+      will-change: transform;
+    }
+    .ob-icon-wrap {
+      position: relative;
+      width: 200px; height: 200px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ob-orbit {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--r-pill);
+      border: 1px dashed rgba(255,255,255,.07);
+      animation: ob-rotate 14s linear infinite;
+    }
+    .ob-orbit-2 {
+      position: absolute;
+      inset: 18px;
+      border-radius: var(--r-pill);
+      border: 1px dashed rgba(255,255,255,.04);
+      animation: ob-rotate 9s linear infinite reverse;
+    }
+    @keyframes ob-rotate { to { transform: rotate(360deg); } }
+
+    /* ── Piston icon animation ── */
+    .piston-rod { transform-origin: 50% 100%; }
+    .anim-piston .piston-rod { animation: piston-move 1.1s cubic-bezier(.45,0,.55,1) infinite; }
+    @keyframes piston-move {
+      0%   { transform: translateY(0px); }
+      50%  { transform: translateY(-14px); }
+      100% { transform: translateY(0px); }
+    }
+    .crank-arm { transform-origin: 44px 62px; }
+    .anim-piston .crank-arm { animation: crank-rot 1.1s linear infinite; }
+    @keyframes crank-rot { to { transform: rotate(360deg); } }
+    .exhaust-puff { opacity: 0; transform-origin: center bottom; }
+    .anim-piston .exhaust-puff:nth-child(1) { animation: puff 1.1s ease-out infinite; }
+    .anim-piston .exhaust-puff:nth-child(2) { animation: puff 1.1s ease-out infinite .18s; }
+    .anim-piston .exhaust-puff:nth-child(3) { animation: puff 1.1s ease-out infinite .36s; }
+    @keyframes puff {
+      0%   { opacity: 0; transform: scale(.4) translateY(0); }
+      20%  { opacity: .7; transform: scale(.8) translateY(-4px); }
+      100% { opacity: 0; transform: scale(1.6) translateY(-16px); }
+    }
+    .ob-icon-circle {
+      width: 136px; height: 136px;
+      border-radius: var(--r-pill);
+      display: flex; align-items: center; justify-content: center;
+      position: relative; z-index: 1;
+    }
+    .ob-slide:nth-child(1) .ob-icon-circle {
+      background: rgba(232,245,58,.1);
+      border: 1px solid rgba(232,245,58,.22);
+      box-shadow: 0 0 48px rgba(232,245,58,.15);
+    }
+    .ob-slide:nth-child(2) .ob-icon-circle {
+      background: rgba(255,165,51,.1);
+      border: 1px solid rgba(255,165,51,.22);
+      box-shadow: 0 0 48px rgba(255,165,51,.12);
+    }
+    .ob-slide:nth-child(3) .ob-icon-circle {
+      background: rgba(56,224,140,.1);
+      border: 1px solid rgba(56,224,140,.22);
+      box-shadow: 0 0 48px rgba(56,224,140,.12);
+    }
+    .ob-icon-circle svg { width: 68px; height: 68px; }
+    .ob-slide:nth-child(1) .ob-icon-circle svg { color: var(--accent); }
+    .ob-slide:nth-child(2) .ob-icon-circle svg { color: var(--warn); }
+    .ob-slide:nth-child(3) .ob-icon-circle svg { color: var(--ok); }
+    .ob-particle {
+      position: absolute;
+      width: 5px; height: 5px;
+      border-radius: var(--r-pill);
+      opacity: .55;
+    }
+    .ob-slide:nth-child(1) .ob-particle { background: var(--accent); }
+    .ob-slide:nth-child(2) .ob-particle { background: var(--warn); }
+    .ob-slide:nth-child(3) .ob-particle { background: var(--ok); }
+    .ob-particle:nth-child(3) { top: 15%; left: 10%; animation: ob-float1 3.5s ease-in-out infinite; }
+    .ob-particle:nth-child(4) { top: 22%; right: 8%;  animation: ob-float2 4.2s ease-in-out infinite; }
+    .ob-particle:nth-child(5) { bottom: 20%; left: 14%; animation: ob-float1 5s ease-in-out infinite .6s; }
+    @keyframes ob-float1 { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+    @keyframes ob-float2 { 0%,100%{transform:translateY(0) translateX(0)} 50%{transform:translateY(-7px) translateX(5px)} }
+    .ob-text-layer {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      transition: transform .5s cubic-bezier(.4,0,.2,1), opacity .45s ease;
+      will-change: transform, opacity;
+    }
+    .ob-step-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.09);
+      border-radius: var(--r-pill);
+      padding: 5px 14px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--text-lo);
+      margin-bottom: 14px;
+    }
+    .ob-title {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -.4px;
+      line-height: 1.25;
+      color: var(--text-hi);
+      margin-bottom: 12px;
+    }
+    .ob-title em { font-style: normal; display: block; margin-top: 2px; }
+    .ob-slide:nth-child(1) .ob-title em { color: var(--accent); }
+    .ob-slide:nth-child(2) .ob-title em { color: var(--warn); }
+    .ob-slide:nth-child(3) .ob-title em { color: var(--ok); }
+    .ob-body {
+      font-size: 14px;
+      color: var(--text-md);
+      line-height: 1.65;
+      max-width: 272px;
+      margin: 0 auto;
+    }
+    .ob-controls {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      padding: 0 28px 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      z-index: 10;
+      background: linear-gradient(to top, var(--bg) 60%, transparent);
+      padding-top: 32px;
+    }
+    .ob-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .ob-dot {
+      height: 4px;
+      border-radius: var(--r-xs);
+      background: rgba(255,255,255,.18);
+      transition: width .35s cubic-bezier(.4,0,.2,1), background .35s;
+      cursor: pointer;
+      border: none;
+      padding: 0;
+    }
+    .ob-dot.active { width: 24px; background: var(--accent); }
+    .ob-dot:not(.active) { width: 6px; }
+    .ob-btn-row {
+      display: flex;
+      width: 100%;
+      gap: 10px;
+      align-items: center;
+    }
+    .ob-skip {
+      background: transparent;
+      border: none;
+      color: var(--text-lo);
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 14px 4px;
+      white-space: nowrap;
+      transition: color var(--transition);
+    }
+    .ob-skip:hover, .ob-skip:focus-visible { color: var(--text-hi); }
+    .ob-next { flex: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .ob-track, .ob-bg-layer, .ob-icon-layer, .ob-text-layer { transition: none !important; }
+      .ob-orbit, .ob-orbit-2, .ob-particle { animation: none !important; }
+    }
+
+    /* ── Safety Score ── */
+    .safety-score {
+      margin-top: 16px;
+      background: rgba(255,255,255,.04);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--r);
+      padding: 14px 16px;
+    }
+    .safety-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-lo);
+      letter-spacing: .04em;
+      margin-bottom: 10px;
+    }
+    .safety-levels {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .safety-level {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--r-sm);
+      border: 1.5px solid transparent;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-lo);
+      background: var(--surface-2);
+      opacity: .45;
+    }
+    .safety-level.active-level { opacity: 1; border-color: #ffaa33; color: #ffaa33; background: rgba(255,170,51,.10); }
+    .safety-yes .safety-dot  { background: #38e08c; }
+    .safety-caution .safety-dot { background: #ffaa33; }
+    .safety-no .safety-dot   { background: #ff7575; }
+    .safety-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .safety-note {
+      font-size: 11px;
+      color: var(--warn);
+      line-height: 1.5;
+    }
+
+    /* ── Result disclaimer (visible) ── */
+    .result-disclaimer {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      background: rgba(255,170,51,.08);
+      border: 1px solid rgba(255,170,51,.25);
+      border-radius: var(--r);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--warn);
+      line-height: 1.55;
+    }
+
+    /* ── Audio quality tip ── */
+    .audio-quality-tip {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      background: rgba(232,245,58,.05);
+      border: 1px solid rgba(232,245,58,.15);
+      border-radius: var(--r);
+      padding: 12px 14px;
+      margin-bottom: 20px;
+      font-size: 12px;
+      color: var(--text-md);
+      line-height: 1.55;
+    }
+    .audio-quality-tip svg { color: var(--accent); margin-top: 1px; }
+
+  </style>
+</head>
+
+<body>
+<div id="app" role="application" aria-label="AutoSense Araç Ses Analizi Uygulaması">
+  <div id="shell-wrap"><div class="phone-shell" role="main">
+
+    <!-- ============================================================
+         SCREEN 0: ONBOARDING — B1 Sinematik Parallax
+    ============================================================ -->
+    <section class="screen active" id="screen-onboarding" aria-label="Welcome screen">
+
+      <!-- Language toggle on onboarding -->
+      <div style="position:absolute;top:20px;right:20px;z-index:20">
+        <div class="lang-toggle" role="group" aria-label="Language selection">
+          <button class="lang-btn active" id="ob-lang-en" onclick="setLang('en')" aria-pressed="true">EN</button>
+          <button class="lang-btn" id="ob-lang-tr" onclick="setLang('tr')" aria-pressed="false">TR</button>
+        </div>
+      </div>
+
+      <div class="ob-viewport" role="region" aria-label="Introduction slides">
+        <div class="ob-track" id="ob-track" aria-live="polite">
+
+          <!-- SLIDE 1 -->
+          <div class="ob-slide" role="group" aria-label="Step 1: You started your car this morning">
+            <div class="ob-bg-layer" aria-hidden="true"></div>
+            <div class="ob-icon-layer" aria-hidden="true">
+              <div class="ob-icon-wrap">
+                <div class="ob-orbit"></div>
+                <div class="ob-orbit-2"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-icon-circle">
+                  <svg viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="anim-piston" aria-hidden="true" style="width:68px;height:68px;color:var(--accent)">
+                    <rect x="24" y="10" width="40" height="52" rx="3" stroke-width="2.5"/>
+                    <rect x="20" y="6" width="48" height="8" rx="3" fill="rgba(232,245,58,.12)" stroke-width="2.5"/>
+                    <circle class="exhaust-puff" cx="44" cy="14" r="3" stroke="var(--accent)" stroke-width="1.5" fill="rgba(232,245,58,.2)"/>
+                    <circle class="exhaust-puff" cx="38" cy="12" r="2" stroke="var(--accent)" stroke-width="1.5" fill="rgba(232,245,58,.2)"/>
+                    <circle class="exhaust-puff" cx="50" cy="13" r="2.5" stroke="var(--accent)" stroke-width="1.5" fill="rgba(232,245,58,.2)"/>
+                    <g class="piston-rod">
+                      <rect x="26" y="38" width="36" height="12" rx="2" fill="rgba(232,245,58,.08)" stroke-width="2.5"/>
+                      <line x1="26" y1="41" x2="62" y2="41" stroke-width="1.5" opacity=".5"/>
+                      <line x1="26" y1="44" x2="62" y2="44" stroke-width="1.5" opacity=".5"/>
+                      <line x1="44" y1="50" x2="44" y2="66" stroke-width="3"/>
+                      <circle cx="44" cy="68" r="4" stroke-width="2.5"/>
+                    </g>
+                    <g class="crank-arm">
+                      <line x1="44" y1="62" x2="44" y2="72" stroke-width="3" stroke="rgba(232,245,58,.6)"/>
+                      <circle cx="44" cy="72" r="3" fill="var(--accent)" stroke="none"/>
+                    </g>
+                    <circle cx="44" cy="78" r="5" stroke-width="2.5"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="ob-text-layer" id="ob-text-0">
+              <span class="ob-step-tag" data-i18n="ob_tag_1">Scenario · 1/3</span>
+              <h2 class="ob-title" data-i18n="ob_title_1">You started your car<em data-i18n="ob_em_1">this morning.</em></h2>
+              <p class="ob-body" data-i18n="ob_body_1">Everything seemed fine. Then a strange sound came from the engine. What do you do?</p>
+            </div>
+          </div>
+
+          <!-- SLIDE 2 -->
+          <div class="ob-slide" role="group" aria-label="Step 2: Describing the sound is hard">
+            <div class="ob-bg-layer" aria-hidden="true"></div>
+            <div class="ob-icon-layer" aria-hidden="true">
+              <div class="ob-icon-wrap">
+                <div class="ob-orbit"></div>
+                <div class="ob-orbit-2"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-icon-circle">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <path d="M12 2a3 3 0 013 3v6a3 3 0 01-6 0V5a3 3 0 013-3z"/>
+                    <path d="M19 10v1a7 7 0 01-14 0v-1"/>
+                    <line x1="12" y1="18" x2="12" y2="22"/>
+                    <line x1="8" y1="22" x2="16" y2="22"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="ob-text-layer" id="ob-text-1">
+              <span class="ob-step-tag" data-i18n="ob_tag_2">Scenario · 2/3</span>
+              <h2 class="ob-title" data-i18n="ob_title_2">Describing the sound is<em data-i18n="ob_em_2">nearly impossible.</em></h2>
+              <p class="ob-body" data-i18n="ob_body_2">Calling the shop takes time. They ask "is it a knock or a rattle?" You can't be sure.</p>
+            </div>
+          </div>
+
+          <!-- SLIDE 3 -->
+          <div class="ob-slide" role="group" aria-label="Step 3: AutoSense has a solution">
+            <div class="ob-bg-layer" aria-hidden="true"></div>
+            <div class="ob-icon-layer" aria-hidden="true">
+              <div class="ob-icon-wrap">
+                <div class="ob-orbit"></div>
+                <div class="ob-orbit-2"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-particle"></div>
+                <div class="ob-icon-circle">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="ob-text-layer" id="ob-text-2">
+              <span class="ob-step-tag" data-i18n="ob_tag_3">Scenario · 3/3</span>
+              <h2 class="ob-title" data-i18n="ob_title_3">Now you have<em data-i18n="ob_em_3">a solution.</em></h2>
+              <p class="ob-body" data-i18n="ob_body_3">AutoSense records the sound, analyzes it and gives you a clear report. Know what's wrong before going to the shop.</p>
+            </div>
+          </div>
+
+        </div><!-- /ob-track -->
+      </div><!-- /ob-viewport -->
+
+      <!-- Controls -->
+      <div class="ob-controls" role="navigation" aria-label="Onboarding navigation">
+        <div class="ob-dots" role="tablist" aria-label="Slide indicator">
+          <button class="ob-dot active" role="tab" aria-selected="true"  aria-label="Slide 1" onclick="obGoTo(0)"></button>
+          <button class="ob-dot"        role="tab" aria-selected="false" aria-label="Slide 2" onclick="obGoTo(1)"></button>
+          <button class="ob-dot"        role="tab" aria-selected="false" aria-label="Slide 3" onclick="obGoTo(2)"></button>
+        </div>
+        <div class="ob-btn-row">
+          <button class="ob-skip" onclick="finishOnboarding()" aria-label="Skip intro" data-i18n="ob_skip">Skip</button>
+          <button class="btn btn-primary ob-next" id="ob-next-btn" onclick="obNext()" aria-label="Go to next slide" data-i18n-html="ob_next_btn">
+            Continue
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" style="width:16px;height:16px"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============================================================
+         SCREEN 1: HOME
+    ============================================================ -->
+    <section class="screen" id="screen-home" aria-label="Home Screen" aria-live="polite">
+      <header class="topbar" role="banner">
+        <div class="topbar-logo" aria-label="AutoSense logo">Auto<span>Sense</span></div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="lang-toggle" role="group" aria-label="Language selection">
+            <button class="lang-btn active" id="home-lang-en" onclick="setLang('en')" aria-pressed="true">EN</button>
+            <button class="lang-btn" id="home-lang-tr" onclick="setLang('tr')" aria-pressed="false">TR</button>
+          </div>
+          <button class="icon-btn" aria-label="Profile and settings" onclick="showToast(t('toast_profile'))">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="scroll-area" id="main-content" tabindex="-1">
+
+        <div class="home-greeting" role="region" aria-label="Welcome">
+          <p class="eyebrow" data-i18n="home_welcome">Welcome back</p>
+          <h1 data-i18n-html="home_hello">Hello, <span class="name">Aykut</span> 👋</h1>
+        </div>
+
+        <div class="credit-chip" role="status" aria-live="polite" aria-atomic="true">
+          <span class="dot" aria-hidden="true"></span>
+          <span data-i18n="home_credits">16 Credits available</span>
+        </div>
+
+        <button class="hero-cta" onclick="goTo('record')" aria-describedby="cta-desc">
+          <div class="cta-text">
+            <p class="cta-label" aria-hidden="true" data-i18n="home_cta_label">Get Started</p>
+            <p class="cta-title" data-i18n="home_cta_title">Analyze with Audio</p>
+            <p class="cta-sub" id="cta-desc" data-i18n="home_cta_sub">Record your vehicle sound and let AI analyze it</p>
+          </div>
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2a3 3 0 013 3v6a3 3 0 01-6 0V5a3 3 0 013-3z"/><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v4m-4 0h8"/></svg>
+          </span>
+        </button>
+
+        <div class="alt-actions mt-8">
+          <button class="btn btn-outline" onclick="goTo('how')" aria-label="How it works">
+            <span data-i18n="home_how">How It Works?</span>
+          </button>
+        </div>
+
+        <p class="section-label" role="heading" aria-level="2" data-i18n="home_recent">Recent Analyses</p>
+        <ul class="analysis-list" aria-label="Recent analyses list">
+          <li>
+            <button class="analysis-item" onclick="goTo('result')" aria-label="Ignition coil failure, 86% accuracy, 2 days ago. View details.">
+              <span class="analysis-icon warn" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </span>
+              <span class="analysis-info">
+                <span class="title" data-i18n="hist_item1_title">Ignition Coil Failure</span>
+                <span class="meta" data-i18n="hist_item1_meta">2 days ago · 1:58 rec</span>
+              </span>
+              <span class="analysis-confidence warn" aria-label="Accuracy: 86%">86%</span>
+            </button>
+          </li>
+          <li>
+            <button class="analysis-item" aria-label="Brake disc wear, 91% accuracy, 1 week ago. View details.">
+              <span class="analysis-icon ok" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </span>
+              <span class="analysis-info">
+                <span class="title" data-i18n="hist_item2_title">Brake Disc Wear</span>
+                <span class="meta" data-i18n="hist_item2_meta">1 week ago · 2:34 rec</span>
+              </span>
+              <span class="analysis-confidence high" aria-label="Accuracy: 91%">91%</span>
+            </button>
+          </li>
+        </ul>
+
+      </div>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item active" aria-current="page" aria-label="Home" onclick="goToNav('home', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav_home">Home</span>
+        </button>
+        <button class="nav-item" aria-label="History" onclick="goToNav('history', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293A1 1 0 005.414 17H19M16 21a1 1 0 100-2 1 1 0 000 2zM9 21a1 1 0 100-2 1 1 0 000 2z"/></svg>
+          <span data-i18n="nav_history">History</span>
+        </button>
+        <button class="nav-item" aria-label="How it works" onclick="goToNav('how', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="nav_how">How It Works?</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- ============================================================
+         SCREEN 2: RECORD
+    ============================================================ -->
+    <section class="screen" id="screen-record" aria-label="Sound Recording Screen" aria-live="polite">
+      <header class="topbar">
+        <button class="icon-btn" onclick="goTo('home')" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="topbar-logo" aria-hidden="true">Auto<span>Sense</span></div>
+        <div style="width:40px" aria-hidden="true"></div>
+      </header>
+
+      <div class="scroll-area">
+        <div class="record-header">
+          <h2 data-i18n="rec_title">Record Sound</h2>
+          <p data-i18n="rec_subtitle">Start recording while your vehicle is running or when you hear the sound. Then answer a few questions to begin the analysis.</p>
+        </div>
+
+        <div class="waveform-container" role="img" aria-label="Sound waveform visualization">
+          <div class="waveform-bg" id="waveform" aria-hidden="true">
+            <!-- bars rendered by JS -->
+          </div>
+          <div class="record-timer" id="rec-timer" aria-live="off" aria-atomic="true">0:00</div>
+          <div class="record-status" id="rec-status" role="status" aria-live="polite" data-i18n="rec_ready">Ready</div>
+        </div>
+
+        <div class="record-btn-row">
+          <button class="record-main-btn start" id="rec-btn" onclick="toggleRecord()" aria-pressed="false" aria-label="Start recording">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg>
+            <span data-i18n="rec_btn_start">Start Recording</span>
+          </button>
+          <button class="record-main-btn stop" id="clear-btn" onclick="clearRecord()" aria-label="Clear recording" disabled style="opacity:.4;cursor:not-allowed">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+            <span data-i18n="rec_btn_clear">Clear</span>
+          </button>
+        </div>
+
+        <div class="divider-or" role="separator" aria-label="or"><span data-i18n="rec_or">or</span></div>
+
+        <button class="upload-zone" onclick="showToast(t('toast_upload'))" aria-label="Upload an existing audio or video file. MP3, MP4, WAV, OGG supported.">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <p class="uz-title" data-i18n="rec_upload_title">Upload File</p>
+          <p class="uz-sub" data-i18n="rec_upload_sub">MP3, MP4, WAV, OGG · Max. 50MB</p>
+        </button>
+
+        <div class="audio-quality-tip" role="note" aria-label="Recording quality tip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span data-i18n="rec_tip">For best results: open the hood, start the engine, hold your phone 30–40 cm from the engine. Accuracy may drop in windy conditions.</span>
+        </div>
+        <div class="note-field">
+          <label for="note-textarea" data-i18n="rec_note_label">Optional Note</label>
+          <textarea id="note-textarea" data-i18n-placeholder="rec_note_placeholder" placeholder="Briefly describe when and under what conditions the sound occurs... (optional)" rows="3" aria-describedby="note-hint"></textarea>
+          <p id="note-hint" class="sr-only" data-i18n="rec_note_hint">This field is optional. You can write additional information about the sound.</p>
+        </div>
+
+        <button class="btn btn-primary mt-16" onclick="goTo('questions')" id="continue-btn" aria-label="Continue and answer questions" style="margin-bottom:24px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          <span data-i18n="rec_continue">Continue</span>
+        </button>
+      </div>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item active" aria-current="page" onclick="goToNav('home', this); goTo('home');" aria-label="Home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav_home">Home</span>
+        </button>
+        <button class="nav-item" onclick="goTo('history')" aria-label="History">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293A1 1 0 005.414 17H19"/></svg>
+          <span data-i18n="nav_history">History</span>
+        </button>
+        <button class="nav-item" onclick="goTo('how')" aria-label="How it works">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="nav_how">How It Works?</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- ============================================================
+         SCREEN 3: QUESTIONS
+    ============================================================ -->
+    <section class="screen" id="screen-questions" aria-label="Assessment Questions Screen" aria-live="polite">
+      <header class="topbar">
+        <button class="icon-btn" onclick="prevQuestion()" aria-label="Go to previous question" id="q-back-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="topbar-logo" aria-hidden="true">Auto<span>Sense</span></div>
+        <div style="width:40px" aria-hidden="true"></div>
+      </header>
+
+      <div class="progress-bar-wrap" role="region" aria-label="Progress">
+        <div class="progress-meta">
+          <span id="q-progress-label" aria-live="polite" aria-atomic="true">Question 1 / 4</span>
+          <span id="q-time-label" aria-live="off">≈ 2 min left</span>
+        </div>
+        <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1" id="q-progressbar" aria-label="Question progress bar">
+          <div class="progress-fill" id="q-progress-fill" style="width:25%"></div>
+        </div>
+      </div>
+
+      <div class="scroll-area">
+        <!-- Question cards rendered by JS -->
+        <div id="q-container"></div>
+
+        <div class="q-nav">
+          <button class="btn btn-outline" id="q-skip-btn" onclick="nextQuestion(true)" aria-label="Skip this question">
+            <span data-i18n="q_skip">Skip</span>
+          </button>
+          <button class="btn btn-primary" id="q-next-btn" onclick="nextQuestion(false)" aria-label="Go to next question">
+            <span data-i18n="q_submit">Submit</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SCREEN 4: ANALYZING
+    ============================================================ -->
+    <section class="screen" id="screen-analyzing" aria-label="Analysis Screen" aria-live="assertive">
+      <header class="topbar">
+        <div style="width:40px"></div>
+        <div class="topbar-logo" aria-hidden="true">Auto<span>Sense</span></div>
+        <div style="width:40px"></div>
+      </header>
+
+      <div class="analyzing-wrap" role="status" aria-live="polite" aria-atomic="false">
+        <!-- Spectrogram visualizer -->
+        <div class="spectrogram-wrap" aria-hidden="true">
+          <div class="spec-label" data-i18n="analyze_freq">FREQUENCY ANALYSIS</div>
+          <div class="spectrogram" id="spectrogram">
+            <!-- bars injected by JS -->
+          </div>
+          <div class="spec-axis">
+            <span>20 Hz</span><span>500 Hz</span><span>2 kHz</span><span>8 kHz</span><span>20 kHz</span>
+          </div>
+        </div>
+        <h2 class="analyzing-title" data-i18n="analyze_title">Analyzing</h2>
+        <p class="analyzing-sub" data-i18n="analyze_sub">AI is examining sound frequencies and matching them against known fault patterns.</p>
+
+        <ul class="step-list" aria-label="Analysis steps" id="step-list">
+          <li class="step-item done" id="step-1">
+            <span class="step-dot" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            </span>
+            <span data-i18n="step1">Sound file uploaded</span>
+          </li>
+          <li class="step-item active" id="step-2" aria-label="processing">
+            <span class="step-dot" aria-label="Loading" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/></svg>
+            </span>
+            <span data-i18n="step2">Running frequency analysis</span>
+          </li>
+          <li class="step-item" id="step-3">
+            <span class="step-dot" aria-hidden="true"></span>
+            <span data-i18n="step3">Matching fault patterns</span>
+          </li>
+          <li class="step-item" id="step-4">
+            <span class="step-dot" aria-hidden="true"></span>
+            <span data-i18n="step4">Generating report</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SCREEN 5: RESULT
+    ============================================================ -->
+    <section class="screen" id="screen-result" aria-label="Analysis Result Screen" aria-live="polite">
+      <header class="topbar">
+        <button class="icon-btn" onclick="goTo('home')" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </button>
+        <div class="topbar-logo" aria-hidden="true">Auto<span>Sense</span></div>
+        <button class="icon-btn" onclick="showToast(t('toast_pdf'))" aria-label="Download report as PDF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+      </header>
+
+      <div class="scroll-area">
+
+        <div class="result-hero" role="region" aria-label="Analysis summary">
+          <p class="result-tag" data-i18n="result_tag">Analysis Result</p>
+          <h2 class="result-title" data-i18n="result_fault_title">Ignition Coil Failure</h2>
+          <div class="confidence-row">
+            <span class="confidence-label" data-i18n="result_accuracy">Accuracy rate</span>
+            <span class="confidence-pct" aria-label="86% accuracy">86%</span>
+          </div>
+          <div class="confidence-bar" role="img" aria-label="Progress bar showing 86% fill">
+            <div class="confidence-fill" id="conf-fill" style="width:0%"></div>
+          </div>
+          <!-- Safety score -->
+          <div class="safety-score" role="region" aria-label="Road safety score">
+            <div class="safety-label" data-i18n="result_safe_label">Can you continue driving this vehicle?</div>
+            <div class="safety-levels">
+              <div class="safety-level safety-yes">
+                <span class="safety-dot"></span>
+                <span data-i18n="result_safe_yes">Yes</span>
+              </div>
+              <div class="safety-level safety-caution active-level">
+                <span class="safety-dot"></span>
+                <span data-i18n="result_safe_caution">Caution</span>
+              </div>
+              <div class="safety-level safety-no">
+                <span class="safety-dot"></span>
+                <span data-i18n="result_safe_no">No</span>
+              </div>
+            </div>
+            <p class="safety-note" data-i18n="result_safe_note">⚠ Short distance use only. Visit a service center as soon as possible.</p>
+          </div>
+        </div>
+
+        <div class="credit-used-chip" role="status" aria-live="polite">
+          <span class="cc-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </span>
+          <span data-i18n="result_credit"><strong>1 credit used</strong> — Remaining: <strong>15 credits</strong></span>
+        </div>
+
+        <div class="result-section" role="region" aria-label="Technical analysis">
+          <p class="rs-label" data-i18n="result_tech_label">Technical Analysis</p>
+          <p class="rs-body" data-i18n="result_tech_body">The AI model detected a crackling sound repeating at specific intervals during engine revving. This type of sound typically occurs when cylinder ignition timing is inconsistent.</p>
+        </div>
+
+        <div class="result-section" role="region" aria-label="Fault description and related parts">
+          <p class="rs-label" data-i18n="result_fault_label">Fault Description</p>
+          <p class="rs-body" data-i18n="result_fault_body">The ignition coil provides the necessary voltage to the spark plug for fuel to combust at the right time. If it fails, the engine runs irregularly — misfires, reduced pull, or increased fuel consumption may occur.</p>
+          <div class="parts-chips" role="list" aria-label="Related parts">
+            <span class="part-chip" role="listitem" data-i18n="part1">Ignition Coil</span>
+            <span class="part-chip" role="listitem" data-i18n="part2">Spark Plug</span>
+            <span class="part-chip" role="listitem" data-i18n="part3">Distributor</span>
+          </div>
+        </div>
+
+        <div class="result-section" role="region" aria-label="Recommendation">
+          <p class="rs-label" data-i18n="result_rec_label">Recommendation</p>
+          <div class="recommendation-box">
+            <p data-i18n="result_rec_body">🔧 Have the coil connections and spark plugs checked at a service center. Replacing the coil if needed will permanently resolve the issue.</p>
+          </div>
+        </div>
+
+        <div class="result-disclaimer" role="note" aria-label="Warning">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;margin-top:1px"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="result_disclaimer">This result does not replace a professional mechanical diagnosis. Visit an authorized service center for a definitive diagnosis.</span>
+        </div>
+        <div class="result-actions" role="region" aria-label="Actions">
+          <button class="btn btn-primary" onclick="showToast(t('toast_pdf'))" aria-label="Download report as PDF">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span data-i18n="result_btn_pdf">Download PDF Report</span>
+          </button>
+          <div class="btn-row">
+            <button class="btn btn-outline" onclick="showToast(t('toast_share'))" aria-label="Share report with service">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span data-i18n="result_btn_share">Share</span>
+            </button>
+            <button class="btn btn-outline" onclick="goTo('record')" aria-label="Start a new analysis">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+              <span data-i18n="result_btn_new">New Analysis</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item" onclick="goTo('home')" aria-label="Home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav_home">Home</span>
+        </button>
+        <button class="nav-item active" aria-current="page" onclick="goToNav('history', this)" aria-label="History">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293A1 1 0 005.414 17H19"/></svg>
+          <span data-i18n="nav_history">History</span>
+        </button>
+        <button class="nav-item" onclick="goTo('how')" aria-label="How it works">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="nav_how">How It Works?</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- ============================================================
+         SCREEN: HOW IT WORKS
+    ============================================================ -->
+    <section class="screen" id="screen-how" aria-label="How It Works Screen" aria-live="polite">
+      <header class="topbar">
+        <button class="icon-btn" onclick="goTo('home')" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="topbar-logo" aria-hidden="true">Auto<span>Sense</span></div>
+        <div style="width:40px"></div>
+      </header>
+
+      <div class="scroll-area">
+        <div class="how-header">
+          <h2 data-i18n="how_title">How It Works?</h2>
+          <p data-i18n="how_sub">AutoSense analyzes vehicle sounds with AI and alerts you to possible issues without needing technical knowledge.</p>
+        </div>
+
+        <ol role="list" aria-label="Application usage steps" style="list-style:none">
+          <li class="step-card">
+            <span class="step-num" aria-hidden="true">1</span>
+            <div class="step-content">
+              <p class="step-title" data-i18n="how_step1_title">Record or Upload Sound</p>
+              <p class="step-desc" data-i18n="how_step1_desc">Record the sound while your vehicle is running or upload an existing recording. MP3, WAV, MP4 formats are supported.</p>
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num" aria-hidden="true">2</span>
+            <div class="step-content">
+              <p class="step-title" data-i18n="how_step2_title">Answer Quick Questions</p>
+              <p class="step-desc" data-i18n="how_step2_desc">A few simple questions are asked about when the sound occurs and the engine condition. This improves analysis accuracy.</p>
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num" aria-hidden="true">3</span>
+            <div class="step-content">
+              <p class="step-title" data-i18n="how_step3_title">AI Analyzes</p>
+              <p class="step-desc" data-i18n="how_step3_desc">The AI model processes sound frequencies, matches them against known fault patterns and generates a report with probability scores.</p>
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num" aria-hidden="true">4</span>
+            <div class="step-content">
+              <p class="step-title" data-i18n="how_step4_title">Download or Share Report</p>
+              <p class="step-desc" data-i18n="how_step4_desc">Download the result as PDF, share it with your mechanic or save it in your history. Each analysis costs 1 credit.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="disclaimer" role="note" aria-label="Important notice">
+          <strong data-i18n="how_disclaimer_title">⚠️ Important:</strong> <span data-i18n="how_disclaimer_body">AutoSense is an early-warning tool. Results are not a substitute for professional mechanical diagnosis. An authorized service visit is recommended for definitive diagnosis and repair.</span>
+        </div>
+
+        <button class="btn btn-primary mt-16" onclick="goTo('record')" style="margin-bottom:24px" aria-label="Start analysis now">
+          <span data-i18n="how_cta">Get Started Now</span>
+        </button>
+      </div>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item" onclick="goTo('home')" aria-label="Home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav_home">Home</span>
+        </button>
+        <button class="nav-item" onclick="goToNav('history', this)" aria-label="History">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293A1 1 0 005.414 17H19"/></svg>
+          <span data-i18n="nav_history">History</span>
+        </button>
+        <button class="nav-item active" aria-current="page" aria-label="How it works">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="nav_how">How It Works?</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- ============================================================
+         SCREEN: HISTORY
+    ============================================================ -->
+    <section class="screen" id="screen-history" aria-label="History Screen" aria-live="polite">
+      <header class="topbar">
+        <button class="icon-btn" onclick="goTo('home')" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="topbar-logo" aria-hidden="true">Auto<span>Sense</span></div>
+        <div style="width:40px"></div>
+      </header>
+
+      <div class="scroll-area">
+        <p class="section-label" role="heading" aria-level="2" data-i18n="hist_all">All Analyses</p>
+        <ul class="analysis-list" aria-label="All analyses list">
+          <li>
+            <button class="analysis-item" onclick="goTo('result')" aria-label="Ignition coil failure, 86%, 2 days ago">
+              <span class="analysis-icon warn" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </span>
+              <span class="analysis-info">
+                <span class="title" data-i18n="hist_item1_title">Ignition Coil Failure</span>
+                <span class="meta" data-i18n="hist_item1_meta">2 days ago · 1:58</span>
+              </span>
+              <span class="analysis-confidence warn">86%</span>
+            </button>
+          </li>
+          <li>
+            <button class="analysis-item" aria-label="Brake disc wear, 91%, 1 week ago">
+              <span class="analysis-icon ok" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+              <span class="analysis-info">
+                <span class="title" data-i18n="hist_item2_title">Brake Disc Wear</span>
+                <span class="meta" data-i18n="hist_item2_meta">1 week ago · 2:34</span>
+              </span>
+              <span class="analysis-confidence high">91%</span>
+            </button>
+          </li>
+          <li>
+            <button class="analysis-item" aria-label="Exhaust manifold leak, 74%, 3 weeks ago">
+              <span class="analysis-icon warn" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </span>
+              <span class="analysis-info">
+                <span class="title" data-i18n="hist_item3_title">Exhaust Manifold Leak</span>
+                <span class="meta" data-i18n="hist_item3_meta">3 weeks ago · 0:45</span>
+              </span>
+              <span class="analysis-confidence warn">74%</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item" onclick="goTo('home')" aria-label="Home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav_home">Home</span>
+        </button>
+        <button class="nav-item active" aria-current="page" aria-label="History">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293A1 1 0 005.414 17H19"/></svg>
+          <span data-i18n="nav_history">History</span>
+        </button>
+        <button class="nav-item" onclick="goTo('how')" aria-label="How it works">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="nav_how">How It Works?</span>
+        </button>
+      </nav>
+    </section>
+
+  </div><!-- /phone-shell -->
+</div><!-- /shell-wrap -->
+</div><!-- /app -->
+
+<!-- Toast -->
+<div id="toast" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+<script>
+/* ============================================================
+   I18N SYSTEM
+============================================================ */
+const i18n = {
+  en: {
+    // Skip link
+    skip_link: 'Skip to main content',
+    // Onboarding
+    ob_tag_1: 'Scenario · 1/3', ob_title_1: 'You started your car', ob_em_1: 'this morning.', ob_body_1: 'Everything seemed fine. Then a strange sound came from the engine. What do you do?',
+    ob_tag_2: 'Scenario · 2/3', ob_title_2: 'Describing the sound is', ob_em_2: 'nearly impossible.', ob_body_2: "Calling the shop takes time. They ask \"is it a knock or a rattle?\" You can't be sure.",
+    ob_tag_3: 'Scenario · 3/3', ob_title_3: 'Now you have', ob_em_3: 'a solution.', ob_body_3: 'AutoSense records the sound, analyzes it and gives you a clear report. Know what\'s wrong before going to the shop.',
+    ob_skip: 'Skip', ob_next_continue: 'Continue', ob_next_start: 'Get Started',
+    // Home
+    home_welcome: 'Welcome back', home_hello: 'Hello, <span class="name">Aykut</span> 👋',
+    home_credits: '16 Credits available', home_cta_label: 'Get Started',
+    home_cta_title: 'Analyze with Audio', home_cta_sub: 'Record your vehicle sound and let AI analyze it',
+    home_how: 'How It Works?', home_recent: 'Recent Analyses',
+    // Nav
+    nav_home: 'Home', nav_history: 'History', nav_how: 'How It Works?',
+    // Record
+    rec_title: 'Record Sound', rec_subtitle: 'Start recording while your vehicle is running or when you hear the sound. Then answer a few questions to begin the analysis.',
+    rec_ready: 'Ready', rec_btn_start: 'Start Recording', rec_btn_stop: 'Stop', rec_btn_clear: 'Clear',
+    rec_or: 'or', rec_upload_title: 'Upload File', rec_upload_sub: 'MP3, MP4, WAV, OGG · Max. 50MB',
+    rec_tip: 'For best results: open the hood, start the engine, hold your phone 30–40 cm from the engine. Accuracy may drop in windy conditions.',
+    rec_note_label: 'Optional Note', rec_note_placeholder: 'Briefly describe when and under what conditions the sound occurs... (optional)',
+    rec_note_hint: 'This field is optional. You can write additional information about the sound.',
+    rec_continue: 'Continue',
+    // Questions
+    q_skip: 'Skip', q_submit: 'Submit', q_start_analysis: 'Start Analysis',
+    q_progress: (cur, tot) => `Question ${cur} / ${tot}`,
+    q_time: (rem) => `≈ ${rem} min left`,
+    q_label: (cur, tot) => `Question ${cur} of ${tot}`,
+    // Analyzing
+    analyze_freq: 'FREQUENCY ANALYSIS', analyze_title: 'Analyzing',
+    analyze_sub: 'AI is examining sound frequencies and matching them against known fault patterns.',
+    step1: 'Sound file uploaded', step2: 'Running frequency analysis', step3: 'Matching fault patterns', step4: 'Generating report',
+    // Result
+    result_tag: 'Analysis Result', result_fault_title: 'Ignition Coil Failure',
+    result_accuracy: 'Accuracy rate', result_safe_label: 'Can you continue driving this vehicle?',
+    result_safe_yes: 'Yes', result_safe_caution: 'Caution', result_safe_no: 'No',
+    result_safe_note: '⚠ Short distance use only. Visit a service center as soon as possible.',
+    result_credit: '<strong>1 credit used</strong> — Remaining: <strong>15 credits</strong>',
+    result_tech_label: 'Technical Analysis',
+    result_tech_body: 'The AI model detected a crackling sound repeating at specific intervals during engine revving. This type of sound typically occurs when cylinder ignition timing is inconsistent.',
+    result_fault_label: 'Fault Description',
+    result_fault_body: 'The ignition coil provides the necessary voltage to the spark plug for fuel to combust at the right time. If it fails, the engine runs irregularly — misfires, reduced pull, or increased fuel consumption may occur.',
+    part1: 'Ignition Coil', part2: 'Spark Plug', part3: 'Distributor',
+    result_rec_label: 'Recommendation',
+    result_rec_body: '🔧 Have the coil connections and spark plugs checked at a service center. Replacing the coil if needed will permanently resolve the issue.',
+    result_disclaimer: 'This result does not replace a professional mechanical diagnosis. Visit an authorized service center for a definitive diagnosis.',
+    result_btn_pdf: 'Download PDF Report', result_btn_share: 'Share', result_btn_new: 'New Analysis',
+    // History
+    hist_all: 'All Analyses',
+    hist_item1_title: 'Ignition Coil Failure', hist_item1_meta: '2 days ago · 1:58',
+    hist_item2_title: 'Brake Disc Wear',       hist_item2_meta: '1 week ago · 2:34',
+    hist_item3_title: 'Exhaust Manifold Leak', hist_item3_meta: '3 weeks ago · 0:45',
+    // How it works
+    how_title: 'How It Works?', how_sub: 'AutoSense analyzes vehicle sounds with AI and alerts you to possible issues without needing technical knowledge.',
+    how_step1_title: 'Record or Upload Sound', how_step1_desc: 'Record the sound while your vehicle is running or upload an existing recording. MP3, WAV, MP4 formats are supported.',
+    how_step2_title: 'Answer Quick Questions', how_step2_desc: 'A few simple questions are asked about when the sound occurs and the engine condition. This improves analysis accuracy.',
+    how_step3_title: 'AI Analyzes', how_step3_desc: 'The AI model processes sound frequencies, matches them against known fault patterns and generates a report with probability scores.',
+    how_step4_title: 'Download or Share Report', how_step4_desc: 'Download the result as PDF, share it with your mechanic or save it in your history. Each analysis costs 1 credit.',
+    how_disclaimer_title: '⚠️ Important:', how_disclaimer_body: 'AutoSense is an early-warning tool. Results are not a substitute for professional mechanical diagnosis. An authorized service visit is recommended for definitive diagnosis and repair.',
+    how_cta: 'Get Started Now',
+    // Toasts
+    toast_profile: 'Profile page coming soon.', toast_upload: 'File upload works in the real app.', toast_pdf: 'PDF created. Downloading...', toast_share: 'Share menu opening...',
+    toast_recording_done: '✅ Recording complete. You can continue.',
+    toast_select_option: 'Please select an option or use the Skip button.',
+  },
+  tr: {
+    skip_link: 'Ana içeriğe geç',
+    ob_tag_1: 'Senaryo · 1/3', ob_title_1: 'Sabah arabanı', ob_em_1: 'çalıştırdın.', ob_body_1: 'Her şey normaldi. Sonra motorden tuhaf bir ses gelmeye başladı. Ne yaparsın?',
+    ob_tag_2: 'Senaryo · 2/3', ob_title_2: 'Sesi tarif etmek', ob_em_2: 'neredeyse imkânsız.', ob_body_2: 'Servisi aramak zaman alıyor. Ustaya "tıkırtı mı, hırıltı mı?" diye soruyorlar. Emin olamıyorsun.',
+    ob_tag_3: 'Senaryo · 3/3', ob_title_3: 'Şimdi bir çözümün', ob_em_3: 'var.', ob_body_3: 'AutoSense sesi kaydeder, analiz eder ve sana sade bir rapor sunar. Servise gitmeden önce ne olduğunu bil.',
+    ob_skip: 'Geç', ob_next_continue: 'Devam Et', ob_next_start: 'Başla',
+    home_welcome: 'Tekrar hoş geldin', home_hello: 'Merhaba, <span class="name">Aykut</span> 👋',
+    home_credits: '16 Kredi mevcut', home_cta_label: 'Başla',
+    home_cta_title: 'Ses ile Analiz', home_cta_sub: 'Araç sesini kaydet, yapay zeka analiz etsin',
+    home_how: 'Nasıl Çalışır?', home_recent: 'Son Analizler',
+    nav_home: 'Ana Sayfa', nav_history: 'Geçmiş', nav_how: 'Nasıl Çalışır?',
+    rec_title: 'Sesi Kaydet', rec_subtitle: 'Aracının çalışır durumdayken veya sesi duyduğunda kaydı başlat. Ardından birkaç soruyla analiz başlar.',
+    rec_ready: 'Hazır', rec_btn_start: 'Kaydı Başlat', rec_btn_stop: 'Durdur', rec_btn_clear: 'Temizle',
+    rec_or: 'veya', rec_upload_title: 'Dosya Yükle', rec_upload_sub: 'MP3, MP4, WAV, OGG · Maks. 50MB',
+    rec_tip: 'En iyi sonuç için: kaputu açın, motoru çalıştırın, telefonu motora 30–40 cm yaklaştırın. Rüzgarlı ortamda kayıt doğruluğu düşebilir.',
+    rec_note_label: 'İsteğe Bağlı Not', rec_note_placeholder: 'Sesin ne zaman, hangi koşulda çıktığını kısaca yaz... (isteğe bağlı)',
+    rec_note_hint: 'Bu alan isteğe bağlıdır. Ses hakkında ek bilgi vermek istersen yazabilirsin.',
+    rec_continue: 'Devam Et',
+    q_skip: 'Geç', q_submit: 'Gönder', q_start_analysis: 'Analizi Başlat',
+    q_progress: (cur, tot) => `Soru ${cur} / ${tot}`,
+    q_time: (rem) => `≈ ${rem} dakika kaldı`,
+    q_label: (cur, tot) => `${cur}. soru, toplam ${tot} soru`,
+    analyze_freq: 'FREKANS ANALİZİ', analyze_title: 'Analiz Ediliyor',
+    analyze_sub: 'Yapay zeka ses frekanslarını inceliyor ve arıza paterniyle eşleştiriyor.',
+    step1: 'Ses dosyası yüklendi', step2: 'Frekans analizi yapılıyor', step3: 'Arıza paterni eşleştiriliyor', step4: 'Rapor oluşturuluyor',
+    result_tag: 'Analiz Sonucu', result_fault_title: 'Ateşleme Bobini Arızası',
+    result_accuracy: 'Doğruluk oranı', result_safe_label: 'Bu araçla yola devam edilebilir mi?',
+    result_safe_yes: 'Evet', result_safe_caution: 'Dikkatli', result_safe_no: 'Hayır',
+    result_safe_note: '⚠ Kısa mesafe kullanım. En kısa sürede servise gidin.',
+    result_credit: '<strong>1 kredi kullanıldı</strong> — Kalan: <strong>15 kredi</strong>',
+    result_tech_label: 'Teknik Analiz',
+    result_tech_body: 'AI modeli, motor devrinde belirli aralıklarla tekrarlayan, çatırdamaya benzer bir ses algıladı. Bu tip sesler genellikle silindir ateşleme zamanlamasının tutarsız olduğu durumlarda ortaya çıkar.',
+    result_fault_label: 'Arızanın Açıklaması',
+    result_fault_body: 'Ateşleme bobini, bujiye gerekli voltajı sağlayarak yakıtın doğru zamanda yanmasını sağlar. Arızalanması durumunda motor düzensiz çalışır, tekleme, çekiş düşüklüğü veya yakıt tüketiminde artış gözlemlenebilir.',
+    part1: 'Ateşleme Bobini', part2: 'Buji', part3: 'Distribütör',
+    result_rec_label: 'Öneri',
+    result_rec_body: '🔧 Serviste bobin bağlantılarını ve bujileri kontrol ettirin. Gerekirse bobini değiştirterek sorunu kalıcı olarak çözebilirsiniz.',
+    result_disclaimer: 'Bu sonuç profesyonel mekanik teşhis yerine geçmez. Kesin tanı için yetkili servise gidin.',
+    result_btn_pdf: 'PDF Raporu İndir', result_btn_share: 'Paylaş', result_btn_new: 'Yeni Analiz',
+    hist_all: 'Tüm Analizler',
+    hist_item1_title: 'Ateşleme Bobini Arızası', hist_item1_meta: '2 gün önce · 1:58',
+    hist_item2_title: 'Fren Diski Aşınması',     hist_item2_meta: '1 hafta önce · 2:34',
+    hist_item3_title: 'Egzoz Manifoldu Sızıntısı', hist_item3_meta: '3 hafta önce · 0:45',
+    how_title: 'Nasıl Çalışır?', how_sub: 'AutoSense, araç seslerini yapay zeka ile analiz ederek teknik bilgiye ihtiyaç duymadan olası sorunları sana bildirir.',
+    how_step1_title: 'Sesi Kaydet veya Yükle', how_step1_desc: 'Araç çalışır durumdayken sesi kaydet ya da daha önce aldığın bir kaydı yükle. MP3, WAV, MP4 formatları desteklenir.',
+    how_step2_title: 'Kısa Soruları Yanıtla', how_step2_desc: 'Sesin ne zaman çıktığı, motor durumu gibi birkaç basit soru sorulur. Bu bilgiler analizin doğruluğunu artırır.',
+    how_step3_title: 'AI Analiz Eder', how_step3_desc: 'Yapay zeka modeli ses frekanslarını işler, bilinen arıza paternleriyle eşleştirir ve olasılık oranıyla rapor üretir.',
+    how_step4_title: 'Raporu İndir veya Paylaş', how_step4_desc: 'Sonucu PDF olarak indir, servisinle paylaş ya da geçmiş analizlerinde sakla. Her analiz 1 kredi harcar.',
+    how_disclaimer_title: '⚠️ Önemli:', how_disclaimer_body: 'AutoSense bir erken uyarı aracıdır. Sunulan sonuçlar profesyonel mekanik teşhis yerine geçmez. Kesin teşhis ve onarım için yetkili servis ziyareti önerilir.',
+    how_cta: 'Hemen Başla',
+    toast_profile: 'Profil sayfası yakında açılacak.', toast_upload: 'Dosya yükleme: gerçek uygulamada çalışır.', toast_pdf: 'PDF oluşturuldu. İndiriliyor...', toast_share: 'Paylaşım menüsü açılıyor...',
+    toast_recording_done: '✅ Kayıt tamamlandı. Devam edebilirsin.',
+    toast_select_option: 'Lütfen bir seçenek seç veya Geç butonunu kullan.',
+  }
+};
+
+let currentLang = 'en';
+
+function t(key) {
+  return i18n[currentLang][key] || i18n['en'][key] || key;
+}
+
+function applyLang() {
+  // Update html lang attribute
+  document.documentElement.lang = currentLang;
+
+  // Update all data-i18n elements
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    const val = i18n[currentLang][key];
+    if (val !== undefined && typeof val === 'string') el.textContent = val;
+  });
+
+  // Update all data-i18n-html elements (allow innerHTML)
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    const key = el.getAttribute('data-i18n-html');
+    const val = i18n[currentLang][key];
+    if (val !== undefined && typeof val === 'string') el.innerHTML = val;
+  });
+
+  // Update placeholders
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    const val = i18n[currentLang][key];
+    if (val !== undefined) el.placeholder = val;
+  });
+
+  // Update skip link
+  const skipEl = document.getElementById('skip-link-el');
+  if (skipEl) skipEl.textContent = t('skip_link');
+
+  // Sync all lang toggle buttons across all screens
+  document.querySelectorAll('.lang-btn').forEach(btn => {
+    const isActive = btn.id.endsWith('-' + currentLang);
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+
+  // Re-render dynamic JS content
+  if (document.getElementById('screen-questions').classList.contains('active')) {
+    renderQuestion();
+  }
+  updateRecordingUI();
+  updateObNextBtn();
+}
+
+function setLang(lang) {
+  currentLang = lang;
+  applyLang();
+}
+
+function updateObNextBtn() {
+  const nextBtn = document.getElementById('ob-next-btn');
+  if (!nextBtn) return;
+  const isLast = obCurrent === OB_TOTAL - 1;
+  const label = isLast ? t('ob_next_start') : t('ob_next_continue');
+  nextBtn.innerHTML = `${label} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:16px;height:16px" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+}
+
+/* ============================================================
+   QUESTIONS DATA (bilingual)
+============================================================ */
+const questionsData = {
+  en: [
+    { text: "When does the sound occur?",        options: ["Only at idle", "When accelerating", "All the time", "At specific RPM range"] },
+    { text: "When did the sound start?",          options: ["This morning", "A few days ago", "A few weeks ago", "I don't remember"] },
+    { text: "Any other symptoms in the vehicle?", options: ["Misfires / shaking", "Increased fuel consumption", "Loss of power", "No, just the sound"] },
+    { text: "Is the engine warning light on?",    options: ["Yes, it's on", "It flickers occasionally", "No", "Not sure"] }
+  ],
+  tr: [
+    { text: "Ses ne zaman çıkıyor?",        options: ["Sadece rölantide", "Gaz verirken", "Her zaman", "Belirli devir aralığında"] },
+    { text: "Ses ne zaman başladı?",        options: ["Bu sabah", "Birkaç gün önce", "Birkaç hafta önce", "Hatırlamıyorum"] },
+    { text: "Araçta başka belirti var mı?", options: ["Tekleme / sarsıntı", "Yakıt tüketimi arttı", "Güç kaybı var", "Yok, sadece ses"] },
+    { text: "Motor uyarı lambası yandı mı?", options: ["Evet, yanıyor", "Arada bir yanıp sönüyor", "Hayır", "Emin değilim"] }
+  ]
+};
+
+function getQuestions() { return questionsData[currentLang]; }
+
+let currentQ = 0;
+let answers = [];
+
+/* ============================================================
+   SCREEN NAVIGATION
+============================================================ */
+function goTo(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const target = document.getElementById('screen-' + screenId);
+  if (target) {
+    target.classList.add('active');
+    // Move focus to screen for screen reader
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }
+
+  if (screenId === 'questions') {
+    currentQ = 0;
+    answers = new Array(getQuestions().length).fill(null);
+    renderQuestion();
+  }
+  if (screenId === 'analyzing') {
+    startAnalysis();
+  }
+  if (screenId === 'result') {
+    // Animate confidence bar
+    setTimeout(() => {
+      const fill = document.getElementById('conf-fill');
+      if (fill) fill.style.width = '86%';
+    }, 400);
+  }
+}
+
+function goToNav(screenId, btn) {
+  document.querySelectorAll('.nav-item').forEach(b => {
+    b.classList.remove('active');
+    b.removeAttribute('aria-current');
+  });
+  if (btn) {
+    btn.classList.add('active');
+    btn.setAttribute('aria-current', 'page');
+  }
+  goTo(screenId);
+}
+
+/* ============================================================
+   WAVEFORM
+============================================================ */
+const waveformEl = document.getElementById('waveform');
+const BAR_COUNT = 40;
+let waveInterval = null;
+let recInterval = null;
+let isRecording = false;
+let recSeconds = 0;
+
+// Build static bars
+(function buildWave() {
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'waveform-bar';
+    bar.style.height = (Math.random() * 20 + 4) + 'px';
+    bar.id = 'bar-' + i;
+    waveformEl.appendChild(bar);
+  }
+})();
+
+function animateWave() {
+  const bars = waveformEl.querySelectorAll('.waveform-bar');
+  bars.forEach((bar, i) => {
+    const h = Math.random() * 48 + 6;
+    bar.style.height = h + 'px';
+    if (i < bars.length * (recSeconds / 120)) {
+      bar.classList.add('active');
+    }
+  });
+}
+
+function updateRecordingUI() {
+  const btn = document.getElementById('rec-btn');
+  const status = document.getElementById('rec-status');
+  if (!btn || !status) return;
+  if (isRecording) {
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> ${t('rec_btn_stop')}`;
+  } else {
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> ${t('rec_btn_start')}`;
+  }
+}
+
+function toggleRecord() {
+  isRecording = !isRecording;
+  const btn = document.getElementById('rec-btn');
+  const status = document.getElementById('rec-status');
+  const clearBtn = document.getElementById('clear-btn');
+
+  if (isRecording) {
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> ${t('rec_btn_stop')}`;
+    btn.className = 'record-main-btn stop';
+    btn.setAttribute('aria-pressed', 'true');
+    btn.setAttribute('aria-label', t('rec_btn_stop'));
+    status.textContent = currentLang === 'tr' ? 'Kaydediliyor...' : 'Recording...';
+    status.className = 'record-status recording';
+
+    recInterval = setInterval(() => {
+      recSeconds++;
+      const m = Math.floor(recSeconds / 60);
+      const s = String(recSeconds % 60).padStart(2, '0');
+      document.getElementById('rec-timer').textContent = m + ':' + s;
+    }, 1000);
+
+    waveInterval = setInterval(animateWave, 100);
+  } else {
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> ${t('rec_btn_start')}`;
+    btn.className = 'record-main-btn start';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-label', t('rec_btn_start'));
+    status.textContent = currentLang === 'tr' ? 'Kayıt tamamlandı' : 'Recording complete';
+    status.className = 'record-status';
+    clearInterval(recInterval);
+    clearInterval(waveInterval);
+    clearBtn.removeAttribute('disabled');
+    clearBtn.style.opacity = '1';
+    clearBtn.style.cursor = 'pointer';
+    showToast(t('toast_recording_done'));
+  }
+}
+
+function clearRecord() {
+  isRecording = false;
+  recSeconds = 0;
+  clearInterval(recInterval);
+  clearInterval(waveInterval);
+  document.getElementById('rec-timer').textContent = '0:00';
+  document.getElementById('rec-status').textContent = t('rec_ready');
+  document.getElementById('rec-status').className = 'record-status';
+  const btn = document.getElementById('rec-btn');
+  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> ${t('rec_btn_start')}`;
+  btn.className = 'record-main-btn start';
+  btn.setAttribute('aria-pressed', 'false');
+  const clearBtn = document.getElementById('clear-btn');
+  clearBtn.setAttribute('disabled', 'true');
+  clearBtn.style.opacity = '.4';
+  clearBtn.style.cursor = 'not-allowed';
+  waveformEl.querySelectorAll('.waveform-bar').forEach(b => {
+    b.style.height = (Math.random() * 20 + 4) + 'px';
+    b.classList.remove('active');
+  });
+}
+
+/* ============================================================
+   QUESTIONS
+============================================================ */
+function renderQuestion() {
+  const questions = getQuestions();
+  const q = questions[currentQ];
+  const total = questions.length;
+  const pct = ((currentQ + 1) / total) * 100;
+
+  document.getElementById('q-progress-label').textContent = t('q_progress')(currentQ + 1, total);
+  document.getElementById('q-time-label').textContent = t('q_time')(total - currentQ);
+  document.getElementById('q-progress-fill').style.width = pct + '%';
+  const pb = document.getElementById('q-progressbar');
+  pb.setAttribute('aria-valuenow', currentQ + 1);
+  pb.setAttribute('aria-label', t('q_label')(currentQ + 1, total));
+
+  const container = document.getElementById('q-container');
+  const qNumLabel = currentLang === 'tr' ? `Soru ${currentQ + 1}` : `Question ${currentQ + 1}`;
+  container.innerHTML = `
+    <div class="question-card" role="group" aria-labelledby="q-text-${currentQ}">
+      <p class="question-number" aria-hidden="true">${qNumLabel}</p>
+      <h2 class="question-text" id="q-text-${currentQ}">${q.text}</h2>
+    </div>
+    <ul class="options-list" role="radiogroup" aria-labelledby="q-text-${currentQ}">
+      ${q.options.map((opt, i) => `
+        <li role="presentation">
+          <button
+            class="option-btn${answers[currentQ] === i ? ' selected' : ''}"
+            role="radio"
+            aria-checked="${answers[currentQ] === i}"
+            onclick="selectOption(${i})"
+            aria-label="${opt}"
+          >
+            <span class="radio" aria-hidden="true"></span>
+            ${opt}
+          </button>
+        </li>
+      `).join('')}
+    </ul>
+  `;
+
+  // Back btn visibility
+  document.getElementById('q-back-btn').style.visibility = currentQ === 0 ? 'hidden' : 'visible';
+
+  // Next/Submit button label
+  const isLast = currentQ === total - 1;
+  document.getElementById('q-next-btn').innerHTML = isLast
+    ? `${t('q_start_analysis')} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`
+    : `${t('q_submit')} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+
+  document.getElementById('q-skip-btn').textContent = t('q_skip');
+}
+
+function selectOption(idx) {
+  answers[currentQ] = idx;
+  document.querySelectorAll('.option-btn').forEach((btn, i) => {
+    const selected = i === idx;
+    btn.classList.toggle('selected', selected);
+    btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+  });
+}
+
+function nextQuestion(skip) {
+  const questions = getQuestions();
+  if (!skip && answers[currentQ] === null) {
+    showToast(t('toast_select_option'));
+    return;
+  }
+  if (currentQ < questions.length - 1) {
+    currentQ++;
+    renderQuestion();
+  } else {
+    goTo('analyzing');
+  }
+}
+
+function prevQuestion() {
+  if (currentQ > 0) {
+    currentQ--;
+    renderQuestion();
+  } else {
+    goTo('record');
+  }
+}
+
+/* ============================================================
+   ANALYSIS SIMULATION
+============================================================ */
+/* ── Spectrogram ── */
+let spectroInterval = null;
+function buildSpectrogram() {
+  const el = document.getElementById('spectrogram');
+  if (!el) return;
+  el.innerHTML = '';
+  const BAR_COUNT = 48;
+  // Frequency profile: low-mid peaks simulate engine knock pattern
+  const profile = [];
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const norm = i / BAR_COUNT;
+    // Peaks at ~20%, ~45%, ~70% (engine harmonics)
+    const base = 0.18 + 0.35 * Math.exp(-Math.pow((norm - 0.2) * 6, 2))
+                      + 0.55 * Math.exp(-Math.pow((norm - 0.45) * 5, 2))
+                      + 0.30 * Math.exp(-Math.pow((norm - 0.70) * 7, 2));
+    profile.push(Math.min(1, base));
+  }
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'spec-bar';
+    // Color gradient: green -> yellow -> accent by frequency
+    const norm = i / BAR_COUNT;
+    const hue = Math.round(100 - norm * 60); // 100 green → 40 yellow-lime
+    bar.style.background = `hsl(${hue}, 85%, 52%)`;
+    el.appendChild(bar);
+  }
+  let frame = 0;
+  function animate() {
+    const bars = el.querySelectorAll('.spec-bar');
+    bars.forEach((b, i) => {
+      const noise = 0.55 + 0.45 * Math.abs(Math.sin(frame * 0.08 + i * 0.38 + Math.sin(frame * 0.03 + i)));
+      const h = Math.max(4, Math.round(profile[i] * noise * 68));
+      b.style.height = h + 'px';
+    });
+    frame++;
+    spectroInterval = requestAnimationFrame(animate);
+  }
+  animate();
+}
+function stopSpectrogram() {
+  if (spectroInterval) { cancelAnimationFrame(spectroInterval); spectroInterval = null; }
+}
+
+function startAnalysis() {
+  buildSpectrogram();
+
+  const steps = [
+    { id: 'step-1', delay: 0 },
+    { id: 'step-2', delay: 1200 },
+    { id: 'step-3', delay: 2400 },
+    { id: 'step-4', delay: 3600 },
+  ];
+
+  // Reset
+  steps.forEach(s => {
+    const el = document.getElementById(s.id);
+    if (el) { el.className = 'step-item'; el.querySelector('.step-dot').innerHTML = ''; }
+  });
+
+  const checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  const spinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/></svg>';
+
+  steps.forEach((s, i) => {
+    setTimeout(() => {
+      const el = document.getElementById(s.id);
+      const next = steps[i + 1] ? document.getElementById(steps[i + 1].id) : null;
+      if (el) {
+        el.className = 'step-item done';
+        el.querySelector('.step-dot').innerHTML = checkSvg;
+      }
+      if (next) {
+        next.className = 'step-item active';
+        next.querySelector('.step-dot').innerHTML = spinSvg;
+      }
+    }, s.delay);
+  });
+
+  setTimeout(() => {
+    stopSpectrogram();
+    goTo('result');
+  }, 5000);
+}
+
+/* ============================================================
+   TOAST
+============================================================ */
+let toastTimeout;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+/* ============================================================
+   KEYBOARD NAVIGATION
+============================================================ */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const active = document.querySelector('.screen.active');
+    if (active && active.id !== 'screen-home') goTo('home');
+  }
+});
+
+
+/* ============================================================
+   ONBOARDING — B1 Parallax logic
+============================================================ */
+let obCurrent = 0;
+const OB_TOTAL = 3;
+const PARALLAX_BG   = 0.30;   // bg moves at 30% of slide speed
+const PARALLAX_ICON = 0.60;   // icon moves at 60%
+
+function obGoTo(idx) {
+  if (idx < 0 || idx >= OB_TOTAL) return;
+
+  const track     = document.getElementById('ob-track');
+  const dots      = document.querySelectorAll('.ob-dot');
+  const nextBtn   = document.getElementById('ob-next-btn');
+  const slideW    = 402; // fixed shell width
+
+  // Slide track
+  track.style.transform = `translateX(${-idx * (100 / OB_TOTAL)}%)`;
+
+  // Parallax: bg and icon layers shift opposite to give depth
+  document.querySelectorAll('.ob-bg-layer').forEach((el, i) => {
+    const offset = (i - idx) * slideW * PARALLAX_BG;
+    el.style.transform = `translateX(${offset}px)`;
+  });
+  document.querySelectorAll('.ob-icon-layer').forEach((el, i) => {
+    const offset = (i - idx) * slideW * PARALLAX_ICON;
+    el.style.transform = `translateX(${offset}px)`;
+  });
+
+  // Dots
+  dots.forEach((d, i) => {
+    d.classList.toggle('active', i === idx);
+    d.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+  });
+
+  // Next button label
+  if (idx === OB_TOTAL - 1) {
+    nextBtn.innerHTML = `${t('ob_next_start')} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:16px;height:16px" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+    nextBtn.setAttribute('aria-label', currentLang === 'tr' ? 'Uygulamaya başla' : 'Get started');
+  } else {
+    nextBtn.innerHTML = `${t('ob_next_continue')} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:16px;height:16px" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+    nextBtn.setAttribute('aria-label', currentLang === 'tr' ? 'Sonraki slayta geç' : 'Go to next slide');
+  }
+
+  obCurrent = idx;
+}
+
+function obNext() {
+  if (obCurrent < OB_TOTAL - 1) {
+    obGoTo(obCurrent + 1);
+  } else {
+    finishOnboarding();
+  }
+}
+
+function finishOnboarding() {
+  goTo('home');
+}
+
+// Touch/swipe support for onboarding
+(function() {
+  let startX = 0;
+  const vp = document.querySelector('.ob-viewport');
+  if (!vp) return;
+  vp.addEventListener('touchstart', e => { startX = e.touches[0].clientX; }, { passive: true });
+  vp.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - startX;
+    if (Math.abs(dx) > 40) {
+      dx < 0 ? obNext() : obGoTo(obCurrent - 1);
+    }
+  }, { passive: true });
+})();
+
+// Init parallax positions on load
+applyLang();
+obGoTo(0);
+
+/* ============================================================
+   SCALE SHELL — auto-fit 402×874 mockup to any viewport
+============================================================ */
+function scaleShell() {
+  const wrap = document.getElementById('shell-wrap');
+  if (!wrap) return;
+  const SHELL_W = 402;
+  const SHELL_H = 874;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const scaleX = vw / SHELL_W;
+  const scaleY = vh / SHELL_H;
+  const scale = Math.min(scaleX, scaleY, 1); // never upscale past 1
+  wrap.style.transform = `scale(${scale})`;
+}
+
+requestAnimationFrame(() => requestAnimationFrame(scaleShell));
+window.addEventListener('resize', scaleShell);
+</script>
+</body>
+</html>
